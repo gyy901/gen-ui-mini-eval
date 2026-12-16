@@ -1,0 +1,24 @@
+{
+  "name": "gen-ui-mini-eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny eval-powered generative UI module and playground",
+  "exports": {".": {"types": "./dist/genui/index.d.ts", "import": "./dist/genui/index.js"}},
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build && tsc -p tsconfig.lib.json",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:live": "GENUI_LIVE_TEST=1 playwright test live.spec.ts --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "jsdom": "^27.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^4.0.15"
+  }
+}

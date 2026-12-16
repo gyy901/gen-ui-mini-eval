@@ -27,3 +27,8 @@ Thumbs.db
 # 日志与临时文件
 *.log
 *.tmp
+
+# 浏览器测试产物（本地保留）
+test-results/
+playwright-report/
+docs/testing/**/证据/

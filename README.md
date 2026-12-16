@@ -1,0 +1,68 @@
+# GENUI · 生成式 UI 实验室
+
+一个无运行时依赖的 TypeScript 模块：把自然语言和容器的最新 HTML 发给模型，用 `eval` 执行返回的 JavaScript，直接生成可交互的页面。配套中文演示工作台，支持本地示例与真实模型。
+
+## 运行
+
+需要 Node.js 20.19+ 或 22.12+。
+
+```bash
+npm install
+npm run dev
+```
+
+打开 http://127.0.0.1:4317 。默认展示可交互的习惯面板；本地示例支持习惯、待办、定价、数据面板，以及深色、蓝色、圆角调整。任意需求生成需在「模型设置」选择真实模式，填写端点、模型和 Key。默认模型名为 `deepseek-flash`，可自由替换兼容服务。
+
+API 端点可填基础路径（如 `https://api.deepseek.com`）或完整 `/chat/completions` 地址。Key 只保留在当前页面内存，不写入 localStorage/sessionStorage。真实模式失败会显示错误，不会退回本地模板。
+
+## 模块用法
+
+```ts
+import { GENUI } from './src/genui';
+
+const genui = new GENUI({
+  endpoint: 'https://api.deepseek.com',
+  model: 'deepseek-flash',
+  apiKey: 'YOUR_KEY',
+  reasoningEffort: 'none', // 按服务支持选择；省略时不发送
+  timeoutMs: 60_000,
+  debug: true,
+});
+
+genui.mount('my-container'); // 也可以传 HTMLElement
+const { code, html, durationMs } = await genui.query('创建一个可增删任务的待办清单');
+await genui.query('保留任务内容，把卡片改成蓝色');
+console.log(genui.exportHTML());
+genui.unmount(); // 中止未完成请求、解除绑定，保留现有内容
+```
+
+`mount` 返回实例，`query` 返回 Promise。未挂载、并发调用、配置错误、网络错误、空响应、代码执行错误会抛出带 `code` 的 `GENUIError`。同一实例不接受并发 query；重新挂载或解绑会取消旧请求，迟到响应不会启动执行。可通过 `transport(request, signal)` 注入自定义模型或代理。
+
+`exportHTML()` 通过克隆后的 `outerHTML` 读取即时状态，包含 input/textarea/select 的运行时值，跳过 password/file 内容。每轮发送新的 HTML 快照，不依赖过期的对话历史。HTML 快照不包含通过 addEventListener 设置的监听器、闭包、canvas 绘图或 Shadow DOM；需让模型在重建交互时补齐代码。演示的 HTML 导出是静态快照，下载后不保留 JS 事件监听器。
+
+## 执行边界
+
+这是按原始设计实现的 eval 实验。生成代码拥有宿主页面 JavaScript 权限，提示词限制不是沙箱；演示 iframe 用于样式和尺寸预览，也不是安全隔离。请只在可信、独立的测试环境使用。生产应用应增加服务端凭证代理和独立来源的执行沙箱；严格 CSP 需要允许 eval。HTTP 超时/取消无法打断同步死循环，已开始执行的异步生成代码也无法被强制终止；执行失败可能留下部分 DOM 修改。
+
+## 验证与构建
+
+```bash
+npm run check
+npm test
+npx playwright install chromium
+npm run test:e2e
+# 可选真实模型，DEEPSEEK_API_KEY 从环境读取，Key 不进入浏览器
+npm run test:live
+npm run build
+npm run preview
+```
+
+构建后 `dist/` 为静态演示，`dist/genui/index.js` 和 `.d.ts` 为可独立使用的 ES 模块及类型。真实模型测试通过测试进程转发请求，不涵盖供应商浏览器 CORS。
+
+## 目录
+
+- [src/genui](src/genui/README.md)：核心模块与 API。
+- [demo](demo/README.md)：演示页面、模板及样式。
+- [tests](tests/README.md)：模块与浏览器测试。
+- [docs](docs/README.md)：设计、计划、问题、测试记录和实施报告。
+- [TODO.md](TODO.md)：后续工作。

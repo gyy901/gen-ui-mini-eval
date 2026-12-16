@@ -1,28 +1,35 @@
 # 项目架构
 
-## 一、目录结构
+更新：2026-12-16。技术栈：TypeScript 5、Vite 7、原生 DOM；Vitest/jsdom 单元验证，Playwright Chromium 端到端验证。
 
+## 目录
+
+```text
+gen-ui-mini-eval/
+├── src/genui/index.ts        无运行时依赖的独立模块及类型
+├── demo/main.ts              工作台交互、模型配置、iframe 容器
+├── demo/examples.ts          本地模板 transport
+├── demo/style.css            工作台响应式样式
+├── tests/genui.test.ts       模块行为与边界
+├── tests/e2e/                浏览器与可选真实模型验证
+├── index.html               演示入口
+├── package.json             运行、构建与测试命令
+├── tsconfig*.json            全项目类型检查和模块输出
+├── playwright.config.ts     浏览器测试和自动开发服务器
+├── vitest.config.ts         jsdom 测试配置
+├── docs/                    计划、设计、报告、问题、测试
+└── dist/                    忽略的静态站点和 genui ES 模块产物
 ```
-【本项目名】/
-├── AGENTS.md                 协作规则（目录约定、工作风格、提交规范）
-├── file.lock                 文件操作占用登记，防止多 Agent 改动冲突
-├── testkey.md                端到端测试凭证
-├── .gitignore                忽略依赖、构建产物与本地凭证
-├── .gitattributes            换行符与二进制文件约定
-├── TODO.md                   未实现的需求记录
-├── .editorconfig             编辑器编码、缩进与换行统一
-└── docs/                     项目文档
-    ├── architecture.md       本文档：架构设计与目录结构说明
-    ├── design.md             顶层设计：目标、效果与设计思路
-    ├── plan/                 计划与决策记录（一问题一文件）
-    ├── tracking/             每次任务的实施报告
-    ├── problems/             问题、卡点、异常记录
-    └── references/           参考资料与官方文档摘录
-```
 
-## 二、项目简述
+## 调用链
 
+1. 工作台创建 iframe 的同源文档，在其中建立容器并 mount。首次习惯模板同样经 GENUI.query 执行。
+2. 用户提交 → query 校验生命周期/并发 → exportHTML 克隆并补齐表单属性 → system/user messages。
+3. 内置 fetch 向基础端点追加 `/chat/completions`，或调用 transport。仅在配置后发送 reasoning_effort，支持无 key 的本地服务。
+4. 通过 AbortController 与 epoch 处理超时、取消、迟到响应。接收纯 JavaScript 或整段 JS markdown fence。
+5. 间接 eval 创建 async function(container)，避免访问模块词法变量，但仍具有宿主页面全局权限。
+6. 返回新 HTML、代码与耗时；UI 只使用 textContent 展示聊天和源码，生成结果进入预览 DOM。
 
-## 三、技术栈
+## 构建与运行
 
-
+Vite 构建工作台至 dist；tsc 另行输出 dist/genui/index.js 与类型声明。核心不引用 demo；无供应商 SDK、无数据库、无服务端、无持久化密钥。真实模型测试由 Node 转发 HTTP 避免把真实 key 写入浏览器证据。

@@ -1,0 +1,5 @@
+# GENUI 模块
+
+`index.ts` 导出 GENUI、GENUIError、GENUIConfig、GenerationRequest、QueryResult。构建输出位于 `dist/genui/`。
+
+流程：mount → query 读取即时 HTML → fetch 或自定义 transport → 提取 JavaScript → eval async 函数体 → 返回最新快照。代码只显式接收 container，但拥有宿主页面权限，不提供隔离。配置、生命周期、限制与调用示例见根 README。
