@@ -55,7 +55,7 @@ describe('transport and failures', () => {
     const [url, init] = mock.mock.calls[0];
     expect(url).toBe('https://example.test/v1/chat/completions');
     expect(init.headers.Authorization).toBe('Bearer test-secret');
-    const body = JSON.parse(init.body); expect(body.reasoning_effort).toBe('high'); expect(body.model).toBe('demo');
+    const body = JSON.parse(init.body); expect(body.reasoning_effort).toBe('high'); expect(body.model).toBe('demo'); expect(body.stream).toBe(true);
     expect(JSON.parse(body.messages[1].content).prompt).toBe('make a card');
     expect(init.body).not.toContain('test-secret');
   });
@@ -85,8 +85,82 @@ describe('transport and failures', () => {
     expect(old.textContent).toBe(''); expect(fresh.textContent).toBe('');
   });
   it('times out even a non-cooperative transport', async () => {
-    const ui = new GENUI({ timeoutMs: 15, transport: () => new Promise(() => {}) }).mount(root());
+    const events: string[] = [];
+    const ui = new GENUI({ timeoutMs: 15, transport: () => new Promise(() => {}), onEvent: event => events.push(event) }).mount(root());
     await expect(ui.query('first')).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(events).toContain('generation:timeout');
+    expect(events).toContain('generation:error');
+  });
+  it('emits lifecycle events for diagnostics without exposing credentials', async () => {
+    const events: Array<{ event: string; detail?: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('container.textContent="ok";')));
+    const ui = new GENUI({ endpoint: 'https://example.test/chat/completions', model: 'demo', apiKey: 'secret-key', onEvent: (event, detail) => events.push({ event, detail }) }).mount(root());
+    await ui.query('card');
+    expect(events.map(item => item.event)).toEqual(expect.arrayContaining([
+      'generation:start', 'http:request', 'http:response', 'http:body', 'generation:code', 'execution:start', 'execution:complete', 'generation:complete',
+    ]));
+    expect(JSON.stringify(events)).not.toContain('secret-key');
+  });
+  it('streams SSE deltas to onDelta and executes only after the stream completes', async () => {
+    const node = root();
+    const encoder = new TextEncoder();
+    let push!: (text: string) => void;
+    let close!: () => void;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { push = text => controller.enqueue(encoder.encode(text)); close = () => controller.close(); },
+    });
+    const mock = vi.fn().mockResolvedValue(new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    vi.stubGlobal('fetch', mock);
+    const deltas: string[] = [];
+    const events: string[] = [];
+    const ui = new GENUI({ endpoint: 'https://example.test', model: 'demo', onDelta: content => deltas.push(content), onEvent: event => events.push(event) }).mount(node);
+    const pending = ui.query('counter');
+    push('data: {"choices":[{"delta":{"content":"container."}}]}\n\ndata: {"choices":[{"delta":{"content":"textContent="}}]}\n\n');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(deltas.at(-1)).toBe('container.textContent=');
+    expect(node.textContent).toBe('');
+    expect(events).not.toContain('execution:start');
+    push('data: {"choices":[{"delta":{"content":"\\"streamed\\";"}}]}\n\ndata: [DONE]\n\n');
+    close();
+    const result = await pending;
+    expect(node.textContent).toBe('streamed');
+    expect(result.code).toBe('container.textContent="streamed";');
+    expect(deltas.at(-1)).toBe(result.code);
+    expect(events).toContain('http:stream');
+    expect(JSON.parse(mock.mock.calls[0][1].body).stream).toBe(true);
+  });
+  it('parses SSE lines split across byte chunks and ignores reasoning or empty events', async () => {
+    const node = root();
+    const payload = [
+      ': keep-alive\n\n',
+      'data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"container.dataset.a="}}]}\r\n\r\n',
+      'data: {"choices":[{"delta":{"content":"\\"中\\";"}}]}\n\n',
+      'data: {"choices":[]}\n\n',
+      'data: [DONE]\n\n',
+    ].join('');
+    const bytes = new TextEncoder().encode(payload);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { for (let i = 0; i < bytes.length; i += 5) controller.enqueue(bytes.slice(i, i + 5)); controller.close(); },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } })));
+    const deltas: string[] = [];
+    const ui = new GENUI({ endpoint: 'https://example.test/chat/completions', model: 'demo', onDelta: content => deltas.push(content) }).mount(node);
+    const result = await ui.query('data');
+    expect(node.dataset.a).toBe('中');
+    expect(result.code).toBe('container.dataset.a="中";');
+    expect(deltas).toEqual(['container.dataset.a=', 'container.dataset.a="中";']);
+  });
+  it('passes an onDelta callback to custom transports', async () => {
+    const node = root();
+    const deltas: string[] = [];
+    const ui = new GENUI({
+      onDelta: content => deltas.push(content),
+      transport: async (_request, _signal, onDelta) => { onDelta?.('container.'); onDelta?.('container.textContent="t";'); return 'container.textContent="t";'; },
+    }).mount(node);
+    await ui.query('t');
+    expect(deltas).toEqual(['container.', 'container.textContent="t";']);
+    expect(node.textContent).toBe('t');
   });
   it('validates config and empty prompts', async () => {
     expect(() => new GENUI({})).toThrow('端点');

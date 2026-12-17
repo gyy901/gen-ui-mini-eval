@@ -1,6 +1,6 @@
 # 项目架构
 
-更新：2026-12-16。技术栈：TypeScript 5、Vite 7、原生 DOM；Vitest/jsdom 单元验证，Playwright Chromium 端到端验证。
+更新：2026-12-17。技术栈：TypeScript 5、Vite 7、原生 DOM；Vitest/jsdom 单元验证，Playwright Chromium 端到端验证。
 
 ## 目录
 
@@ -25,10 +25,10 @@ gen-ui-mini-eval/
 
 1. 工作台创建 iframe 的同源文档，在其中建立容器并 mount。首屏不执行 query，仅显示居中空状态「还没有内容」；首次生成或重置后更新该状态。启动时从 localStorage 读取模型设置，默认进入真实模型模式。
 2. 用户提交 → query 校验生命周期/并发 → exportHTML 克隆并补齐表单属性 → system/user messages。
-3. 内置 fetch 向基础端点追加 `/chat/completions`，或调用 transport。仅在配置后发送 reasoning_effort，支持无 key 的本地服务。
-4. 通过 AbortController 与 epoch 处理超时、取消、迟到响应。接收纯 JavaScript 或整段 JS markdown fence。
-5. 间接 eval 创建 async function(container)，避免访问模块词法变量，但仍具有宿主页面全局权限。
-6. 返回新 HTML、代码与耗时；UI 只使用 textContent 展示聊天和源码，生成结果进入预览 DOM。
+3. 内置 fetch 向基础端点追加 `/chat/completions` 并固定发送 `stream: true`，或调用 transport（可传入 onDelta 输出累计文本）。仅在配置后发送 reasoning_effort，支持无 key 的本地服务。
+4. 通过 AbortController 与 epoch 处理超时、取消、迟到响应。响应为 `text/event-stream` 时增量解析 SSE（忽略 reasoning_content / 空 choices / 注释，处理跨 chunk 拆行与 `[DONE]`），通过 onDelta 回调累计代码；否则回退整段 JSON。流结束后接收纯 JavaScript 或整段 JS markdown fence。
+5. 间接 eval 创建 async function(container)，在完整代码到达后一次性执行，避免访问模块词法变量，但仍具有宿主页面全局权限。
+6. 返回新 HTML、代码与耗时；UI 只使用 textContent 展示聊天和源码（流式期间「生成代码」标签页只读回显、不执行），生成结果进入预览 DOM。
 
 ## 构建与运行
 
