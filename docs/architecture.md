@@ -23,7 +23,7 @@ gen-ui-mini-eval/
 
 ## 调用链
 
-1. 工作台创建 iframe 的同源文档，在其中建立容器并 mount。首屏不执行 query，仅显示居中空状态「还没有内容」；首次生成或重置后更新该状态。
+1. 工作台创建 iframe 的同源文档，在其中建立容器并 mount。首屏不执行 query，仅显示居中空状态「还没有内容」；首次生成或重置后更新该状态。启动时从 localStorage 读取模型设置，默认进入真实模型模式。
 2. 用户提交 → query 校验生命周期/并发 → exportHTML 克隆并补齐表单属性 → system/user messages。
 3. 内置 fetch 向基础端点追加 `/chat/completions`，或调用 transport。仅在配置后发送 reasoning_effort，支持无 key 的本地服务。
 4. 通过 AbortController 与 epoch 处理超时、取消、迟到响应。接收纯 JavaScript 或整段 JS markdown fence。

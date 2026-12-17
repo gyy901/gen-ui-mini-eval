@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+async function seedExampleSettings(page: import('@playwright/test').Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('genui.settings.v1', JSON.stringify({ mode: 'example', timeout: 60 })));
+}
+
 test('example generation, interactions, refinement, code, export and reset', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await seedExampleSettings(page);
   await page.goto('/');
   const preview = page.frameLocator('#preview-frame');
   await expect(preview.getByText('还没有内容')).toBeVisible();
@@ -66,11 +71,14 @@ test('real API contract, fresh state, failure feedback and recovery', async ({ p
   await expect(page.locator('#connection-label')).toHaveText('真实模型 · test-model');
   await page.locator('#prompt').fill('重试'); await page.locator('#prompt').press('Enter');
   await expect(preview.getByRole('button', { name: '恢复成功' })).toBeVisible();
-  expect(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))).toEqual({ local: {}, session: {} });
+  const storage = await page.evaluate(() => ({ local: JSON.parse(localStorage.getItem('genui.settings.v1') || '{}'), session: { ...sessionStorage } }));
+  expect(storage.local).toMatchObject({ mode: 'live', endpoint: 'https://model.test/v1', model: 'test-model', apiKey: 'fake-key-for-test', reasoning: 'high', timeout: 60 });
+  expect(storage.session).toEqual({});
   expect(requestCount).toBe(3);
 });
 
 test('all templates and unknown example prompts', async ({ page }) => {
+  await seedExampleSettings(page);
   await page.goto('/'); const preview = page.frameLocator('#preview-frame');
   await page.getByRole('button', { name: /设计一个产品定价页/ }).click();
   await preview.getByRole('button', { name: '选择创作' }).click();
@@ -84,6 +92,7 @@ test('all templates and unknown example prompts', async ({ page }) => {
 });
 
 test('event log records lifecycle and configuration without leaking the key', async ({ page }) => {
+  await seedExampleSettings(page);
   await page.goto('/');
   const log = page.locator('#log-list');
   await expect(log).toBeVisible();
@@ -106,7 +115,32 @@ test('event log records lifecycle and configuration without leaking the key', as
   await expect(log).toContainText('log:cleared');
 });
 
+test('defaults to live model and persists settings in localStorage', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#connection-label')).toHaveText('真实模型 · deepseek-flash');
+  await page.getByRole('button', { name: '模型设置' }).click();
+  await expect(page.locator('#mode')).toHaveValue('live');
+  await expect(page.locator('#live-fields')).toBeEnabled();
+  await page.locator('#endpoint').fill('https://model.test');
+  await page.locator('#model').fill('persisted-model');
+  await page.locator('#api-key').fill('persisted-key');
+  await page.locator('#reasoning').selectOption('medium');
+  await page.locator('#timeout').fill('90');
+  await page.getByRole('button', { name: '保存并连接' }).click();
+  await expect(page.locator('#connection-label')).toHaveText('真实模型 · persisted-model');
+  await page.reload();
+  await expect(page.locator('#connection-label')).toHaveText('真实模型 · persisted-model');
+  await page.getByRole('button', { name: '模型设置' }).click();
+  await expect(page.locator('#mode')).toHaveValue('live');
+  await expect(page.locator('#endpoint')).toHaveValue('https://model.test');
+  await expect(page.locator('#model')).toHaveValue('persisted-model');
+  await expect(page.locator('#api-key')).toHaveValue('persisted-key');
+  await expect(page.locator('#reasoning')).toHaveValue('medium');
+  await expect(page.locator('#timeout')).toHaveValue('90');
+});
+
 test('mobile layout has no horizontal page overflow', async ({ page }) => {
+  await seedExampleSettings(page);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
   await expect(page.getByRole('button', { name: '模型设置' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

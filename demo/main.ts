@@ -21,11 +21,11 @@ app.innerHTML = `
 <header class="header"><a href="./" class="brand" aria-label="GENUI 首页"><span class="brand-mark">${icon('sparkle',22)}</span>genui<span class="brand-divider"></span><span class="brand-sub">PLAYGROUND</span></a><div class="header-right"><span class="version">极简内核，无限可能 <span>v0.1</span></span><button class="button settings-button" id="open-settings">${icon('settings')}模型设置</button></div></header>
 <main><section class="intro"><div><div class="eyebrow"><span></span> A SMALL EXPERIMENT IN GENERATIVE UI</div><h1>让想法，<span>即刻成形。</span></h1><p>描述你想要的界面，让 AI 把它变成可以交互的真实组件。</p></div><div class="intro-note"><span class="tiny-spark">✳</span><span>从自然语言到实时界面<br><strong>一个容器，一切可能。</strong></span></div></section>
 <section class="workbench" aria-label="生成式 UI 工作台">
-<aside class="conversation"><div class="panel-heading"><div><span class="panel-dot"></span><h2>创作对话</h2></div><span class="mono">01 / PROMPT</span></div><div class="messages" id="messages" aria-live="polite"><div class="assistant-intro"><span class="avatar">${icon('sparkle')}</span><div><div class="message-author">GENUI <span>创作助手</span></div><p>你好，欢迎来到你的界面实验室。</p><p>右侧是你的实时预览画布。描述一个想法，让它变成可交互的界面。</p><div class="mode-note">本地示例模式 · 使用预置模板<br>自由生成可在「模型设置」连接 AI。</div></div></div><div class="starter-block"><div class="starter-label">从一个灵感开始 <span>↙</span></div>${starterPrompts.map((p,i)=>`<button class="starter" data-prompt="${p}"><span class="starter-icon">${['◷','☑','▤','▥'][i]}</span>${p}<span class="starter-arrow">↗</span></button>`).join('')}</div></div><div class="composer-area"><div class="followups"><button data-prompt="改成深色主题">◐ 深色主题</button><button data-prompt="把卡片圆角加大">▢ 更大圆角</button></div><form id="prompt-form"><label class="sr-only" for="prompt">描述你的界面</label><textarea id="prompt" rows="3" placeholder="描述你的界面，或继续调整细节…" maxlength="12000"></textarea><div class="composer-bottom"><span>Shift + Enter 换行</span><button class="send" id="send" aria-label="生成界面" title="生成界面">${icon('arrow')}</button></div></form><div class="composer-caption"><span class="status-dot"></span><span id="connection-label">本地示例 · 无需 API Key</span><span class="mini-label">由 GENUI 驱动</span></div></div></aside>
+<aside class="conversation"><div class="panel-heading"><div><span class="panel-dot"></span><h2>创作对话</h2></div><span class="mono">01 / PROMPT</span></div><div class="messages" id="messages" aria-live="polite"><div class="assistant-intro"><span class="avatar">${icon('sparkle')}</span><div><div class="message-author">GENUI <span>创作助手</span></div><p>你好，欢迎来到你的界面实验室。</p><p>右侧是你的实时预览画布。描述一个想法，让它变成可交互的界面。</p><div class="mode-note" id="mode-note"></div></div></div><div class="starter-block"><div class="starter-label">从一个灵感开始 <span>↙</span></div>${starterPrompts.map((p,i)=>`<button class="starter" data-prompt="${p}"><span class="starter-icon">${['◷','☑','▤','▥'][i]}</span>${p}<span class="starter-arrow">↗</span></button>`).join('')}</div></div><div class="composer-area"><div class="followups"><button data-prompt="改成深色主题">◐ 深色主题</button><button data-prompt="把卡片圆角加大">▢ 更大圆角</button></div><form id="prompt-form"><label class="sr-only" for="prompt">描述你的界面</label><textarea id="prompt" rows="3" placeholder="描述你的界面，或继续调整细节…" maxlength="12000"></textarea><div class="composer-bottom"><span>Shift + Enter 换行</span><button class="send" id="send" aria-label="生成界面" title="生成界面">${icon('arrow')}</button></div></form><div class="composer-caption"><span class="status-dot"></span><span id="connection-label">真实模型</span><span class="mini-label">由 GENUI 驱动</span></div></div></aside>
 <div class="preview-panel"><div class="preview-toolbar"><div class="preview-tabs"><button class="tab active" id="preview-tab" aria-pressed="true">实时预览</button><button class="tab" id="code-tab" aria-pressed="false">${icon('code',15)}生成代码</button></div><div class="preview-tools"><div class="device-group"><button class="icon-button active" id="desktop" aria-label="桌面预览" aria-pressed="true">${icon('desktop',16)}</button><button class="icon-button" id="mobile" aria-label="手机预览" aria-pressed="false">${icon('phone',16)}</button></div><span class="tool-separator"></span><button class="icon-button" id="reset" aria-label="重置画布" title="重置画布">${icon('refresh',16)}</button><button class="icon-button" id="export" aria-label="导出 HTML" title="导出 HTML">${icon('download',16)}</button></div></div><div class="canvas" id="canvas"><div class="canvas-meta"><span><i></i><span id="canvas-label">暂无内容</span></span><span class="mono" id="viewport-label">RESPONSIVE CANVAS</span></div><div class="frame-wrap" id="frame-wrap"><iframe id="preview-frame" title="生成界面实时预览"></iframe></div><div id="code-view" hidden><div class="code-heading"><span>JavaScript · eval runtime</span><button class="button" id="copy-code">复制代码</button></div><pre><code id="source-code"></code></pre></div><div class="canvas-footer"><span>${icon('check',13)}<span id="render-status">等待你的第一个想法</span></span><span class="mono">HTML + CSS + JS</span></div><div class="generating" id="generating" hidden><span class="spinner"></span><span>正在构建你的想法…</span></div></div></div></section>
 <section class="event-log" aria-label="内部事件日志"><div class="log-heading"><div><span class="panel-dot"></span><h2>事件日志</h2><span class="log-hint">请求 · 响应 · 执行 · 错误（不记录 API Key）</span></div><button class="button" id="clear-log">清空日志</button></div><ol class="log-list" id="log-list" aria-live="polite"></ol></section>
 <footer class="page-footer"><span><span class="footer-logo">✳</span> 少一点边界，多一点想象。</span><span>自然语言 <b>→</b> JavaScript <b>→</b> 真实界面</span><span class="mono">BUILT TO BE TINY. DESIGNED TO BE OPEN.</span></footer></main>
-<dialog id="settings-dialog"><form id="settings-form"><div class="dialog-title"><div><div class="eyebrow">CONNECT YOUR MODEL</div><h2>为想法，接上 AI。</h2></div><button type="button" class="icon-button" id="close-settings" aria-label="关闭设置">${icon('close')}</button></div><p class="dialog-description">连接兼容 Chat Completions 的模型服务。</p><label>运行模式<select id="mode"><option value="example">本地示例 · 预置交互模板</option><option value="live">真实模型 · 自由生成</option></select></label><fieldset id="live-fields" disabled><label>API 端点<input type="url" id="endpoint" placeholder="https://api.deepseek.com" value="https://api.deepseek.com"></label><label>模型名称<input id="model" placeholder="deepseek-flash" value="deepseek-flash"></label><label>API Key<input type="password" id="api-key" placeholder="仅保存在当前页面内存" autocomplete="off"></label><label>思考强度<select id="reasoning"><option value="">不发送（由模型决定）</option><option value="none">none</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label><label>生成超时（秒）<input type="number" id="timeout" min="10" max="600" step="10" value="60"><small>网络较慢时可调大；超时后会取消当前请求。</small></label></fieldset><div class="settings-note">此实验通过 eval 在当前页面运行模型代码，请在可信环境使用。Key 不写入本地存储；生产应用建议使用服务端代理。模型服务需允许浏览器跨域访问。</div><p id="settings-error" role="alert"></p><button class="save-button" type="submit">保存并连接 ${icon('arrow',16)}</button></form></dialog><div class="toast" id="toast" role="status" hidden></div>`;
+<dialog id="settings-dialog"><form id="settings-form"><div class="dialog-title"><div><div class="eyebrow">CONNECT YOUR MODEL</div><h2>为想法，接上 AI。</h2></div><button type="button" class="icon-button" id="close-settings" aria-label="关闭设置">${icon('close')}</button></div><p class="dialog-description">连接兼容 Chat Completions 的模型服务。</p><label>运行模式<select id="mode"><option value="live">真实模型 · 自由生成</option><option value="example">本地示例 · 预置交互模板</option></select></label><fieldset id="live-fields"><label>API 端点<input type="url" id="endpoint" placeholder="https://api.deepseek.com" value="https://api.deepseek.com"></label><label>模型名称<input id="model" placeholder="deepseek-flash" value="deepseek-flash"></label><label>API Key<input type="password" id="api-key" placeholder="保存在当前浏览器本地" autocomplete="off"></label><label>思考强度<select id="reasoning"><option value="">不发送（由模型决定）</option><option value="none">none</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label><label>生成超时（秒）<input type="number" id="timeout" min="10" max="600" step="10" value="60"><small>网络较慢时可调大；超时后会取消当前请求。</small></label></fieldset><div class="settings-note">此实验通过 eval 在当前页面运行模型代码，请在可信环境使用。设置项（含 API Key）会保存在当前浏览器的 localStorage 中，请勿在公共设备使用；生产应用建议使用服务端代理。模型服务需允许浏览器跨域访问。</div><p id="settings-error" role="alert"></p><button class="save-button" type="submit">保存并连接 ${icon('arrow',16)}</button></form></dialog><div class="toast" id="toast" role="status" hidden></div>`;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const frame = $<HTMLIFrameElement>('preview-frame');
@@ -33,12 +33,61 @@ const doc = frame.contentDocument!;
 doc.open(); doc.write('<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;min-height:100%;}body{background:#fcfdfb}button,input,select,textarea{font:inherit}#genui-empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa3b2;font-size:13px;letter-spacing:.5px;pointer-events:none}</style></head><body><div id="genui-container"></div><div id="genui-empty">还没有内容</div></body></html>'); doc.close();
 const root = doc.getElementById('genui-container')!;
 const emptyState = doc.getElementById('genui-empty')!;
-let config: GENUIConfig = { transport: exampleTransport };
+const STORAGE_KEY = 'genui.settings.v1';
+type DemoMode = 'live' | 'example';
+interface DemoSettings { mode: DemoMode; endpoint: string; model: string; apiKey: string; reasoning: string; timeout: number }
+const defaultSettings: DemoSettings = { mode: 'live', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '', reasoning: '', timeout: 60 };
+function loadSettings(): DemoSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...defaultSettings };
+    const parsed = JSON.parse(raw) as Partial<DemoSettings>;
+    const timeout = Number(parsed.timeout);
+    return {
+      mode: parsed.mode === 'example' ? 'example' : 'live',
+      endpoint: typeof parsed.endpoint === 'string' && parsed.endpoint.trim() ? parsed.endpoint.trim() : defaultSettings.endpoint,
+      model: typeof parsed.model === 'string' && parsed.model.trim() ? parsed.model.trim() : defaultSettings.model,
+      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
+      reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning : '',
+      timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : defaultSettings.timeout,
+    };
+  } catch { return { ...defaultSettings }; }
+}
+function saveSettings(value: DemoSettings): void {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch { /* 存储不可用时仅保留内存配置 */ }
+}
+function configFromSettings(value: DemoSettings): GENUIConfig {
+  if (value.mode === 'example') return { transport: exampleTransport };
+  return {
+    endpoint: value.endpoint, model: value.model, apiKey: value.apiKey || undefined,
+    reasoningEffort: (value.reasoning || undefined) as GENUIConfig['reasoningEffort'],
+    timeoutMs: value.timeout * 1000,
+  };
+}
+let settings = loadSettings();
+let config: GENUIConfig = configFromSettings(settings);
 let genui = new GENUI({ ...config, onEvent: appendLog }).mount(root);
 let lastCode = '';
 let busy = false;
-let live = false;
+let live = settings.mode === 'live';
 let toastTimer: ReturnType<typeof setTimeout>;
+function updateConnectionUI(): void {
+  $('connection-label').textContent = live ? `真实模型 · ${settings.model}` : '本地示例 · 无需 API Key';
+  $('mode-note').innerHTML = live
+    ? (settings.apiKey ? `已接入真实模型 · ${settings.model}<br>可在「模型设置」中调整参数。` : '真实模型模式 · 请在「模型设置」中填写 API Key。')
+    : '本地示例模式 · 使用预置模板<br>自由生成可在「模型设置」连接 AI。';
+}
+function fillSettingsForm(): void {
+  $<HTMLSelectElement>('mode').value = settings.mode;
+  $<HTMLInputElement>('endpoint').value = settings.endpoint;
+  $<HTMLInputElement>('model').value = settings.model;
+  $<HTMLInputElement>('api-key').value = settings.apiKey;
+  $<HTMLSelectElement>('reasoning').value = settings.reasoning;
+  $<HTMLInputElement>('timeout').value = String(settings.timeout);
+  $<HTMLFieldSetElement>('live-fields').disabled = settings.mode !== 'live';
+}
+updateConnectionUI();
+fillSettingsForm();
 function appendLog(event: string, detail?: Record<string, unknown>): void {
   const list = $('log-list');
   const row = document.createElement('li');
@@ -133,24 +182,27 @@ $('export').addEventListener('click', () => {
   toast('已导出 HTML 快照（不含 JS 事件监听器）');
 });
 const dialog = $<HTMLDialogElement>('settings-dialog');
-$('open-settings').addEventListener('click', () => { dialog.showModal(); });
+$('open-settings').addEventListener('click', () => { fillSettingsForm(); dialog.showModal(); });
 $('close-settings').addEventListener('click', () => dialog.close());
 $('mode').addEventListener('change', () => { $<HTMLFieldSetElement>('live-fields').disabled = $<HTMLSelectElement>('mode').value !== 'live'; });
 $('settings-form').addEventListener('submit', event => {
   event.preventDefault();
-  const useLive = $<HTMLSelectElement>('mode').value === 'live';
-  const timeoutSeconds = Number($<HTMLInputElement>('timeout').value);
-  const next: GENUIConfig = useLive ? {
-    endpoint: $<HTMLInputElement>('endpoint').value.trim(), model: $<HTMLInputElement>('model').value.trim(), apiKey: $<HTMLInputElement>('api-key').value.trim(),
-    reasoningEffort: ($<HTMLSelectElement>('reasoning').value || undefined) as GENUIConfig['reasoningEffort'],
-    timeoutMs: timeoutSeconds * 1000,
-  } : { transport: exampleTransport };
+  const nextSettings: DemoSettings = {
+    mode: $<HTMLSelectElement>('mode').value === 'live' ? 'live' : 'example',
+    endpoint: $<HTMLInputElement>('endpoint').value.trim(),
+    model: $<HTMLInputElement>('model').value.trim(),
+    apiKey: $<HTMLInputElement>('api-key').value.trim(),
+    reasoning: $<HTMLSelectElement>('reasoning').value,
+    timeout: Number($<HTMLInputElement>('timeout').value),
+  };
   try {
+    const next = configFromSettings(nextSettings);
     const instance = new GENUI({ ...next, onEvent: appendLog });
-    genui.unmount(); genui = instance.mount(root); config = next; live = useLive;
-    $('connection-label').textContent = useLive ? `真实模型 · ${next.model}` : '本地示例 · 无需 API Key';
-    appendLog('config:applied', useLive ? { mode: 'live', endpoint: next.endpoint, model: next.model, timeoutMs: next.timeoutMs } : { mode: 'example' });
-    $('settings-error').textContent = ''; dialog.close(); toast(useLive ? '配置已保存，下次生成将调用真实模型' : '已切换到本地示例');
+    genui.unmount(); genui = instance.mount(root); config = next;
+    settings = nextSettings; live = nextSettings.mode === 'live';
+    saveSettings(settings); updateConnectionUI(); fillSettingsForm();
+    appendLog('config:applied', live ? { mode: 'live', endpoint: next.endpoint, model: next.model, timeoutMs: next.timeoutMs } : { mode: 'example' });
+    $('settings-error').textContent = ''; dialog.close(); toast(live ? '配置已保存到本地，下次生成将调用真实模型' : '已切换到本地示例');
   } catch (error) {
     const message = error instanceof Error ? error.message : '配置无效';
     appendLog('config:invalid', { code: 'CONFIG', message });
