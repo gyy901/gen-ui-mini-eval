@@ -4,6 +4,8 @@ test('example generation, interactions, refinement, code, export and reset', asy
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   const preview = page.frameLocator('#preview-frame');
+  await expect(preview.getByText('还没有内容')).toBeVisible();
+  await page.getByRole('button', { name: /生成一个习惯追踪面板/ }).click();
   await expect(preview.getByRole('heading', { name: '小步，每天向前。' })).toBeVisible();
   await preview.locator('input[type=checkbox]').nth(2).check();
   await expect(preview.locator('#completed')).toHaveText('3');
@@ -27,7 +29,7 @@ test('example generation, interactions, refinement, code, export and reset', asy
   const stream = await download.createReadStream(); let html = ''; for await (const chunk of stream!) html += chunk.toString();
   expect(html).toContain('完成 GENUI 演示');
   await page.getByRole('button', { name: '重置画布' }).click();
-  await expect(preview.getByRole('heading', { name: '小步，每天向前。' })).toBeVisible();
+  await expect(preview.getByText('还没有内容')).toBeVisible();
   await expect(preview.locator('#genui-container')).not.toHaveAttribute('style');
   await page.screenshot({ path: 'test-results/playground-desktop.png', fullPage: true });
   expect(errors).toEqual([]);
@@ -41,7 +43,7 @@ test('real API contract, fresh state, failure feedback and recovery', async ({ p
     expect(route.request().headers().authorization).toBe('Bearer fake-key-for-test');
     requestCount++;
     if (requestCount === 1) {
-      expect(JSON.parse(body.messages[1].content).currentHTML).toContain('DAYLIGHT');
+      expect(JSON.parse(body.messages[1].content).currentHTML).not.toContain('DAYLIGHT');
       await route.fulfill({ json: { choices: [{ message: { content: 'container.innerHTML = `<input aria-label="姓名" value="初始"><button>测试按钮</button>`; container.querySelector("button").onclick = () => container.querySelector("button").textContent = "已点击";' } }] } });
     } else if (requestCount === 2) {
       expect(JSON.parse(body.messages[1].content).currentHTML).toContain('value="最新姓名"');
@@ -60,7 +62,7 @@ test('real API contract, fresh state, failure feedback and recovery', async ({ p
   await expect(preview.getByRole('button', { name: '已点击' })).toBeVisible();
   await preview.getByRole('textbox', { name: '姓名' }).fill('最新姓名');
   await page.locator('#prompt').fill('继续修改'); await page.locator('#prompt').press('Enter');
-  await expect(page.getByText(/模型服务返回 HTTP 429/)).toBeVisible();
+  await expect(page.locator('.message.error')).toContainText('模型服务返回 HTTP 429');
   await expect(page.locator('#connection-label')).toHaveText('真实模型 · test-model');
   await page.locator('#prompt').fill('重试'); await page.locator('#prompt').press('Enter');
   await expect(preview.getByRole('button', { name: '恢复成功' })).toBeVisible();
@@ -79,6 +81,29 @@ test('all templates and unknown example prompts', async ({ page }) => {
   await page.locator('#prompt').fill('完全未知的要求'); await page.locator('#prompt').press('Enter');
   await expect(page.locator('.message.error')).toBeVisible();
   await expect(page.locator('#send')).toBeEnabled();
+});
+
+test('event log records lifecycle and configuration without leaking the key', async ({ page }) => {
+  await page.goto('/');
+  const log = page.locator('#log-list');
+  await expect(log).toBeVisible();
+  await expect(log).toContainText('mounted');
+  await expect(log).not.toContainText('generation:complete');
+  await page.getByRole('button', { name: /做一个极简待办清单/ }).click();
+  await expect(log).toContainText('generation:start');
+  await expect(log).toContainText('execution:complete');
+  await page.getByRole('button', { name: '模型设置' }).click();
+  await page.locator('#mode').selectOption('live');
+  await page.locator('#endpoint').fill('https://model.test');
+  await page.locator('#model').fill('test-model');
+  await page.locator('#api-key').fill('fake-key-for-test');
+  await page.locator('#timeout').fill('90');
+  await page.getByRole('button', { name: '保存并连接' }).click();
+  await expect(log).toContainText('config:applied');
+  await expect(log).toContainText('"timeoutMs":90000');
+  await expect(log).not.toContainText('fake-key-for-test');
+  await page.getByRole('button', { name: '清空日志' }).click();
+  await expect(log).toContainText('log:cleared');
 });
 
 test('mobile layout has no horizontal page overflow', async ({ page }) => {
