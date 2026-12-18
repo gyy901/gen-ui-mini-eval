@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-打开 http://127.0.0.1:4317 。默认显示空的实时预览画布（居中提示「还没有内容」），并默认接入真实模型：在「模型设置」中填写 API Key 后即可生成，默认端点为 `https://api.deepseek.com`、模型名为 `deepseek-flash`。设置项（端点、模型、API Key、思考强度、超时时间与运行模式）持久化保存在浏览器 localStorage。也可在「模型设置」切换到本地示例模式，支持习惯、待办、定价、数据面板，以及深色、蓝色、圆角调整。生成时模型以 SSE 流式返回代码，「生成代码」标签页会实时回显（只读、不执行），内容完整后再一次性应用；工作台下方的「事件日志」实时显示挂载、请求、响应、流式汇总、代码执行与错误（不记录 API Key），模型设置中可调整生成超时（默认 60 秒）。
+打开 http://127.0.0.1:4317 。默认显示空的实时预览画布（居中提示「还没有内容」），并默认接入真实模型：在「模型设置」中填写 API Key 后即可生成，默认端点为 `https://api.deepseek.com`、模型名为 `deepseek-flash`。设置项（端点、模型、API Key、思考强度、超时时间与运行模式）持久化保存在浏览器 localStorage。也可在「模型设置」切换到本地示例模式，支持习惯、待办、定价、数据面板，以及深色、蓝色、圆角调整。工作台下方的「事件日志」实时显示挂载、请求、响应、代码执行与错误（不记录 API Key），模型设置中可调整生成超时（默认 60 秒）。
 
 API 端点可填基础路径（如 `https://api.deepseek.com`）或完整 `/chat/completions` 地址。API Key 保存在当前浏览器 localStorage，请勿在公共设备使用。真实模式失败会显示错误，不会退回本地模板。
 
@@ -27,7 +27,6 @@ const genui = new GENUI({
   reasoningEffort: 'none', // 按服务支持选择；省略时不发送
   timeoutMs: 60_000,
   debug: true,
-  onDelta: text => console.log('streaming', text.length), // 可选：累计代码文本的流式回调，只读展示
 });
 
 genui.mount('my-container'); // 也可以传 HTMLElement
@@ -37,9 +36,7 @@ console.log(genui.exportHTML());
 genui.unmount(); // 中止未完成请求、解除绑定，保留现有内容
 ```
 
-`mount` 返回实例，`query` 返回 Promise。未挂载、并发调用、配置错误、网络错误、空响应、代码执行错误会抛出带 `code` 的 `GENUIError`。同一实例不接受并发 query；重新挂载或解绑会取消旧请求，迟到响应不会启动执行。可通过 `transport(request, signal, onDelta)` 注入自定义模型或代理；transport 内调用 `onDelta(累计文本)` 即可向 `onDelta` 配置输出流式进度。
-
-内置 HTTP 请求固定发送 `stream: true`。响应为 `text/event-stream` 时按 SSE 增量解析 `choices[0].delta.content` 并持续回调 `onDelta(已累计的代码文本)`；代码只有等流结束、`extractCode` 之后才会整体 `eval` 一次，未完成的前缀不会执行。服务端忽略 `stream` 返回普通 JSON 时自动回退到整段解析。取消或超时后不再触发 `onDelta`。
+`mount` 返回实例，`query` 返回 Promise。未挂载、并发调用、配置错误、网络错误、空响应、代码执行错误会抛出带 `code` 的 `GENUIError`。同一实例不接受并发 query；重新挂载或解绑会取消旧请求，迟到响应不会启动执行。可通过 `transport(request, signal)` 注入自定义模型或代理。
 
 `exportHTML()` 通过克隆后的 `outerHTML` 读取即时状态，包含 input/textarea/select 的运行时值，跳过 password/file 内容。每轮发送新的 HTML 快照，不依赖过期的对话历史。HTML 快照不包含通过 addEventListener 设置的监听器、闭包、canvas 绘图或 Shadow DOM；需让模型在重建交互时补齐代码。演示的 HTML 导出是静态快照，下载后不保留 JS 事件监听器。
 

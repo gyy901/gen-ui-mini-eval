@@ -77,30 +77,6 @@ test('real API contract, fresh state, failure feedback and recovery', async ({ p
   expect(requestCount).toBe(3);
 });
 
-test('streams an SSE response into the code view and applies it once complete', async ({ page }) => {
-  await page.goto('/');
-  await page.route('https://stream.test/chat/completions', async route => {
-    const body = route.request().postDataJSON();
-    expect(body.stream).toBe(true);
-    const parts = ['container.innerHTML = ', `'<button id="stream-btn">流式按钮</button>';`];
-    const sse = parts.map(part => `data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`).join('') + 'data: [DONE]\n\n';
-    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: sse });
-  });
-  await page.getByRole('button', { name: '模型设置' }).click();
-  await page.locator('#mode').selectOption('live');
-  await page.locator('#endpoint').fill('https://stream.test');
-  await page.locator('#model').fill('stream-model');
-  await page.locator('#api-key').fill('fake-key-for-test');
-  await page.getByRole('button', { name: '保存并连接' }).click();
-  await page.locator('#prompt').fill('生成一个流式按钮');
-  await page.locator('#prompt').press('Enter');
-  const preview = page.frameLocator('#preview-frame');
-  await expect(preview.locator('#stream-btn')).toHaveText('流式按钮');
-  await page.getByRole('button', { name: '生成代码' }).click();
-  await expect(page.locator('#source-code')).toContainText('stream-btn');
-  await expect(page.locator('#log-list')).toContainText('http:stream');
-});
-
 test('all templates and unknown example prompts', async ({ page }) => {
   await seedExampleSettings(page);
   await page.goto('/'); const preview = page.frameLocator('#preview-frame');

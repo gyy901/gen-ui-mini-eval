@@ -7,12 +7,7 @@ export interface GENUIConfig {
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
   timeoutMs?: number;
   debug?: boolean;
-  /** Receives lifecycle events for UI diagnostics. Never include credentials in details. */
-  onEvent?: (event: string, detail?: Record<string, unknown>) => void;
-  /** Receives accumulated model code as it streams. The code is never executed until the full response arrives. */
-  onDelta?: (content: string) => void;
-  /** Custom model/proxy. Call onDelta with accumulated text to stream progress to onDelta config. */
-  transport?: (request: GenerationRequest, signal: AbortSignal, onDelta?: (content: string) => void) => Promise<string>;
+  transport?: (request: GenerationRequest, signal: AbortSignal) => Promise<string>;
 }
 export interface GenerationRequest {
   prompt: string;
@@ -98,36 +93,22 @@ export class GENUI {
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ prompt, currentHTML: html }) }],
     };
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      this.log('generation:timeout', { timeoutMs: this.config.timeoutMs });
-      controller.abort();
-    }, this.config.timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.config.timeoutMs);
     const aborted = new Promise<never>((_, reject) => {
-      controller.signal.addEventListener('abort', () => {
-        if (!timedOut) this.log('generation:cancelled');
-        reject(new GENUIError(timedOut ? 'TIMEOUT' : 'CANCELLED', timedOut ? '生成超时，请稍后重试，或在模型设置中调大超时时间。' : '生成已取消。'));
-      }, { once: true });
+      controller.signal.addEventListener('abort', () => reject(new GENUIError(timedOut ? 'TIMEOUT' : 'CANCELLED', timedOut ? '生成超时，请稍后重试。' : '生成已取消。')), { once: true });
     });
-    this.log('generation:start', { htmlLength: html.length, promptLength: prompt.trim().length, mode: this.config.transport ? 'transport' : 'http' });
-    const emitDelta = (content: string): void => {
-      if (controller.signal.aborted || epoch !== this.epoch) return;
-      try { this.config.onDelta?.(content); } catch { /* UI diagnostics must never break generation */ }
-    };
+    this.log('generation:start', { htmlLength: html.length });
     try {
       const raw = await Promise.race([
-        this.config.transport ? this.config.transport(request, controller.signal, emitDelta) : this.complete(request, controller.signal, emitDelta),
+        this.config.transport ? this.config.transport(request, controller.signal) : this.complete(request, controller.signal),
         aborted,
       ]);
       if (controller.signal.aborted || epoch !== this.epoch) throw new GENUIError('CANCELLED', '生成已取消。');
       const code = this.extractCode(raw);
-      this.log('generation:code', { codeLength: code.length });
       try {
         // Indirect eval deliberately keeps module locals (including API config) out of lexical scope.
         const execute = (0, eval)(`(async function(container) { "use strict";\n${code}\n})`) as (root: HTMLElement) => Promise<void>;
-        this.log('execution:start');
         await Promise.race([execute(container), aborted]);
-        this.log('execution:complete');
       } catch (error) {
         if (error instanceof GENUIError) throw error;
         throw new GENUIError('EXECUTION', `界面代码执行失败：${error instanceof Error ? error.message : '未知错误'}`);
@@ -137,11 +118,7 @@ export class GENUI {
       this.log('generation:complete', { durationMs: result.durationMs });
       return result;
     } catch (error) {
-      if (error instanceof GENUIError) {
-        this.log('generation:error', { code: error.code, message: error.message });
-        throw error;
-      }
-      this.log('generation:error', { code: 'NETWORK', message: error instanceof Error ? error.message : '未知错误' });
+      if (error instanceof GENUIError) throw error;
       throw new GENUIError('NETWORK', '无法连接模型服务，请检查网络、端点与跨域设置。');
     } finally {
       clearTimeout(timer);
@@ -161,77 +138,23 @@ export class GENUI {
     if (!code || code.startsWith('```')) throw new GENUIError('RESPONSE', '模型未返回有效的 JavaScript 代码。');
     return code;
   }
-  private async complete(request: GenerationRequest, signal: AbortSignal, onDelta?: (content: string) => void): Promise<string> {
+  private async complete(request: GenerationRequest, signal: AbortSignal): Promise<string> {
     const endpoint = this.config.endpoint!.replace(/\/+$/, '');
     const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
-    this.log('http:request', { url, model: this.config.model, reasoningEffort: this.config.reasoningEffort ?? null, stream: true });
-    const started = performance.now();
     const response = await fetch(url, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', ...(this.config.apiKey ? { Authorization: `Bearer ${this.config.apiKey}` } : {}) },
-      body: JSON.stringify({ model: this.config.model, messages: request.messages, stream: true,
+      body: JSON.stringify({ model: this.config.model, messages: request.messages, stream: false,
         ...(this.config.reasoningEffort ? { reasoning_effort: this.config.reasoningEffort } : {}) }),
     });
-    this.log('http:response', { status: response.status, elapsedMs: Math.round(performance.now() - started) });
     if (!response.ok) throw new GENUIError('NETWORK', `模型服务返回 HTTP ${response.status}，请检查配置与额度。`);
-    const contentType = response.headers.get('content-type') ?? '';
-    if (/text\/event-stream/i.test(contentType)) return this.readStream(response, started, onDelta);
-    // Servers or proxies that ignore stream: true may still answer with a regular JSON body.
-    const text = await response.text();
-    this.log('http:body', { bytes: text.length, elapsedMs: Math.round(performance.now() - started) });
     let data: { choices?: Array<{ message?: { content?: unknown } }> };
-    try { data = JSON.parse(text); } catch { throw new GENUIError('RESPONSE', '模型服务返回的不是有效 JSON。'); }
+    try { data = await response.json(); } catch { throw new GENUIError('RESPONSE', '模型服务返回的不是有效 JSON。'); }
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new GENUIError('RESPONSE', '模型响应缺少 choices[0].message.content。');
     return content;
   }
-  private async readStream(response: Response, started: number, onDelta?: (content: string) => void): Promise<string> {
-    if (!response.body) throw new GENUIError('RESPONSE', '模型服务未返回可读取的响应流。');
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let content = '';
-    let chunks = 0;
-    let finished = false;
-    const handleLine = (line: string): boolean => {
-      if (!line.startsWith('data:')) return false;
-      const payload = line.slice(5).trim();
-      if (!payload) return false;
-      if (payload === '[DONE]') return true;
-      let data: { choices?: Array<{ delta?: { content?: unknown }; message?: { content?: unknown } }> };
-      try { data = JSON.parse(payload); } catch { return false; } // ignore keep-alives / malformed fragments
-      const choice = data?.choices?.[0];
-      const delta = choice?.delta?.content ?? choice?.message?.content;
-      if (typeof delta === 'string' && delta) {
-        content += delta;
-        chunks++;
-        onDelta?.(content);
-      }
-      return false;
-    };
-    try {
-      while (!finished) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          if (handleLine(line)) { finished = true; break; }
-        }
-      }
-      buffer += decoder.decode();
-      if (!finished && buffer) handleLine(buffer);
-    } finally {
-      try { await reader.cancel(); } catch { /* stream may already be closed or aborted */ }
-    }
-    this.log('http:stream', { chunks, chars: content.length, elapsedMs: Math.round(performance.now() - started) });
-    return content;
-  }
-  private log(event: string, detail?: Record<string, unknown>): void {
-    if (this.config.onEvent) {
-      try { this.config.onEvent(event, detail); } catch { /* diagnostics must never break generation */ }
-    }
+  private log(event: string, detail?: object): void {
     if (this.config.debug) console.debug(`[GENUI] ${event}`, detail ?? '');
   }
 }

@@ -30,32 +30,17 @@ export function templateCode(kind: 'habit' | 'todo' | 'pricing' | 'analytics'): 
   if (kind === 'analytics') code += `let updates = 0; container.querySelector('#refresh-data').addEventListener('click', () => { updates++; container.querySelectorAll('.bars span').forEach(bar => bar.style.height = (25 + Math.round(Math.random() * 75)) + '%'); container.querySelector('#refreshed').textContent = '示例数据已刷新 ' + updates + ' 次'; });`;
   return code;
 }
-function delay(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
+export async function exampleTransport(request: GenerationRequest, signal: AbortSignal): Promise<string> {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, 650);
     signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('cancelled')); }, { once: true });
   });
-}
-function exampleCode(prompt: string): string {
-  if (/深色|暗色|黑色/.test(prompt)) return `container.style.background = '#202a25'; container.style.color = '#e3ede2'; container.querySelectorAll('.card').forEach(card => { card.style.background = '#2c3930'; card.style.borderColor = '#415146'; });`;
-  if (/蓝色/.test(prompt)) return `container.style.filter = 'hue-rotate(95deg)';`;
-  if (/圆角/.test(prompt)) return `container.querySelectorAll('.card').forEach(card => { card.style.borderRadius = '24px'; });`;
-  if (/待办|任务|清单/.test(prompt)) return templateCode('todo');
-  if (/价格|定价|套餐/.test(prompt)) return templateCode('pricing');
-  if (/数据|统计|概览/.test(prompt)) return templateCode('analytics');
-  if (/习惯|追踪/.test(prompt)) return templateCode('habit');
+  if (/深色|暗色|黑色/.test(request.prompt)) return `container.style.background = '#202a25'; container.style.color = '#e3ede2'; container.querySelectorAll('.card').forEach(card => { card.style.background = '#2c3930'; card.style.borderColor = '#415146'; });`;
+  if (/蓝色/.test(request.prompt)) return `container.style.filter = 'hue-rotate(95deg)';`;
+  if (/圆角/.test(request.prompt)) return `container.querySelectorAll('.card').forEach(card => card.style.borderRadius = '24px');`;
+  if (/待办|任务|清单/.test(request.prompt)) return templateCode('todo');
+  if (/价格|定价|套餐/.test(request.prompt)) return templateCode('pricing');
+  if (/数据|统计|概览/.test(request.prompt)) return templateCode('analytics');
+  if (/习惯|追踪/.test(request.prompt)) return templateCode('habit');
   throw new GENUIError('RESPONSE', '本地示例支持习惯、待办、定价、数据面板，以及深色、蓝色和圆角调整。自由生成请连接真实模型。');
-}
-export async function exampleTransport(request: GenerationRequest, signal: AbortSignal, onDelta?: (content: string) => void): Promise<string> {
-  await delay(250, signal);
-  const code = exampleCode(request.prompt);
-  if (!onDelta) { await delay(400, signal); return code; }
-  const chunkSize = 40;
-  for (let end = chunkSize; end < code.length; end += chunkSize) {
-    onDelta(code.slice(0, end));
-    await delay(14, signal);
-  }
-  onDelta(code);
-  await delay(100, signal);
-  return code;
 }
